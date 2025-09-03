@@ -1,0 +1,80 @@
+services:
+  # Production service
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: production
+    ports:
+      - "${PORT:-8000}:${PORT:-8000}"
+    container_name: fastapi_microservice_template
+    env_file:
+      - .env
+    environment:
+      - PORT=${PORT:-8000}
+      - LOG_LEVEL=${LOG_LEVEL:-INFO}
+      - SERVICE_NAME=${SERVICE_NAME:-fastapi-microservice-template}
+      - SERVICE_VERSION=${SERVICE_VERSION:-1.0.0}
+      # Add your environment variables here
+      # - EXAMPLE_API_KEY=${EXAMPLE_API_KEY}
+    # No volumes needed for production (logs go to stdout)
+    networks:
+      - microservice_internal
+      - microservices_network
+    restart: unless-stopped
+
+  # Development service with hot reload and watch
+  app-dev:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: development
+    ports:
+      - "${PORT:-8000}:${PORT:-8000}"
+    container_name: fastapi_microservice_template_dev
+    env_file:
+      - .env
+    environment:
+      - PORT=${PORT:-8000}
+      - LOG_LEVEL=${LOG_LEVEL:-DEBUG}
+      - SERVICE_NAME=${SERVICE_NAME:-fastapi-microservice-template}
+      - SERVICE_VERSION=${SERVICE_VERSION:-1.0.0}
+    volumes:
+      # Mount source code directories selectively (Docker best practice)
+      - ./app:/app/app
+      - ./tests:/app/tests
+      # Keep .venv isolated using anonymous volume (prevents contamination)
+      - /app/.venv
+    networks:
+      - microservice_internal
+    command: ["uv", "run", "uvicorn", "app.main:app", "--reload", "--host", "0.0.0.0", "--port", "8000"]
+    profiles:
+      - dev
+    develop:
+      watch:
+        # Watch source files for changes
+        - action: sync
+          path: ./app
+          target: /app/app
+        - action: sync
+          path: ./tests
+          target: /app/tests
+        # Rebuild on dependency changes
+        - action: rebuild
+          path: ./pyproject.toml
+        - action: rebuild
+          path: ./uv.lock
+        - action: rebuild
+          path: ./Dockerfile
+
+
+
+# No volumes needed - logs go to stdout (Docker best practice)
+
+networks:
+  microservice_internal:
+    driver: bridge
+  microservices_network:
+    name: microservices_network
+    driver: bridge
+    external: true 
